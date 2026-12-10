@@ -155,6 +155,23 @@
     (is (= 400 @(get (server/http-url "/status/400") {:async? true} identity #(-> % ex-data :status)))
         "extracts response map from ex-info on fail")))
 
+(deftest test-async-cancel
+  (testing "cancelling the returned future always calls exactly one callback"
+    (dotimes [_ 50]
+      (let [responded (atom 0)
+            raised (promise)
+            raised-count (atom 0)
+            f (get (server/http-url "/slow")
+                   {:async? true}
+                   (fn [r] (swap! responded inc) r)
+                   (fn [e] (swap! raised-count inc) (deliver raised e)))]
+        (.cancel ^java.util.concurrent.Future f true)
+        (let [e (deref raised 2000 ::timeout)]
+          (is (not= ::timeout e) "raise is called after cancel")
+          (Thread/sleep 5)
+          (is (zero? @responded) "respond is not called")
+          (is (= 1 @raised-count) "raise is called exactly once"))))))
+
 (deftest test-exceptions
   (testing "throws on exceptional status"
     (is (thrown? Exception (get (server/http-url "/status/500")))))
