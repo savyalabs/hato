@@ -9,6 +9,8 @@
            (java.nio.file Files Path)
            (java.util Collections)))
 
+(set! *warn-on-reflection* true)
+
 ;;; Helpers
 
 (defn- content-disposition

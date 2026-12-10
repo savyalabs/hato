@@ -1,16 +1,28 @@
-{:paths   ["src"]
- :aliases {:test {:extra-paths ["test"]
-                  :extra-deps  {ring/ring-core            {:mvn/version "1.9.5"}
-                                javax.servlet/servlet-api {:mvn/version "2.5"}
-                                funcool/promesa           {:mvn/version "8.0.446"}
-                                cheshire/cheshire         {:mvn/version "5.10.2"}
-                                com.cognitect/transit-clj {:mvn/version "0.8.319"}
-                                http-kit/http-kit         {:mvn/version "2.6.0"}
-                                ring/ring-jetty-adapter   {:mvn/version "1.9.1"}
-                                org.eclipse.jetty/jetty-servlet
-                                {:mvn/version "9.4.44.v20210927"}
-                                org.eclipse.jetty.http2/http2-server
-                                {:mvn/version "9.4.44.v20210927"}
-                                io.github.cognitect-labs/test-runner
-                                {:git/tag "v0.5.0" :git/sha "48c3c67"}}
-                  :exec-fn     cognitect.test-runner.api/test}}}
+{:paths ["src"]
+
+ :deps {org.clojure/clojure {:mvn/version "1.12.0"}}
+
+ :aliases
+ {:test
+  {:extra-paths ["test" "dev-resources"]
+   :extra-deps {lambdaisland/kaocha {:mvn/version "1.91.1392"}
+                org.slf4j/slf4j-nop {:mvn/version "2.0.20"}
+                ring/ring-core {:mvn/version "1.9.5"}
+                javax.servlet/servlet-api {:mvn/version "2.5"}
+                funcool/promesa {:mvn/version "8.0.446"}
+                cheshire/cheshire {:mvn/version "5.10.2"}
+                com.cognitect/transit-clj {:mvn/version "0.8.319"}
+                http-kit/http-kit {:mvn/version "2.6.0"}
+                ring/ring-jetty-adapter {:mvn/version "1.9.1"}
+                org.eclipse.jetty/jetty-servlet {:mvn/version "9.4.44.v20210927"}
+                org.eclipse.jetty.http2/http2-server {:mvn/version "9.4.44.v20210927"}}
+   :main-opts ["-m" "kaocha.runner"]}
+
+  :1.10 {:override-deps {org.clojure/clojure {:mvn/version "1.10.3"}}}
+  :1.11 {:override-deps {org.clojure/clojure {:mvn/version "1.11.4"}}}
+  :1.12 {:override-deps {org.clojure/clojure {:mvn/version "1.12.0"}}}
+
+  :build
+  {:deps {io.github.clojure/tools.build {:mvn/version "0.10.14"}
+          slipset/deps-deploy {:mvn/version "0.2.5"}}
+   :ns-default build}}}

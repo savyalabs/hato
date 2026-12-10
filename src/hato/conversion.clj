@@ -4,6 +4,8 @@
   (:import (java.io BufferedReader InputStream OutputStream)
            (java.util.stream Stream)))
 
+(set! *warn-on-reflection* true)
+
 ;;; protocols
 
 (defprotocol Decoder
