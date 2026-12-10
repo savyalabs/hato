@@ -167,6 +167,8 @@ request and returns a response. Convenience wrappers are provided for the http v
 `as` Return response body in a certain format. Valid options:
 
   - Return an object type: `:string` (default), `:byte-array`, `:stream` (_java.lang.io.InputStream_).
+  - hato does not parse XML. `:xml`, like any unknown `:as` value, returns the body as a string. Use an XML library
+    on `:string` or `:stream`.
   - `:auto`, to automatically coerce response body based on the response (e.g. `content-type`).
     This is an alpha feature and the implementation may change.
   - `:lines`, will give you back a **lazy** `java.util.Stream<String>` (must be closed by the caller).
