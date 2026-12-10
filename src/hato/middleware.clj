@@ -293,8 +293,8 @@
      :content-type-params
      (->> (clojure.string/split (str (nth m 4)) #"\s*;\s*")
           (remove clojure.string/blank?)
-          (map #(clojure.string/split % #"="))
-          (map (fn [[k v]] [(keyword (clojure.string/lower-case k)) (clojure.string/trim v)]))
+          (keep #(re-matches #"\s*([^=\s]+)\s*=(.*)" %))
+          (map (fn [[_ k v]] [(keyword (clojure.string/lower-case k)) (clojure.string/trim v)]))
           (into {}))}))
 
 (defn- output-coercion-response
