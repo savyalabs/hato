@@ -178,6 +178,8 @@ request and returns a response. Convenience wrappers are provided for the http v
   This presently only has an effect for json coercions.
 
 `query-params` A map of options to turn into a query string. See usage examples for details.
+  Note that a url with an empty query string (e.g. `http://example.com/foobar?`) is passed to the JDK unchanged, but the
+  JDK `HttpClient` omits an empty query from the request line it sends, so the server receives `/foobar`.
 
 `form-params` A map of options that will be sent as the body, depending on the `content-type` option. For example,
   set `:content-type :json` to coerce the form-params to a json string (requires [cheshire](https://github.com/dakrone/cheshire)).

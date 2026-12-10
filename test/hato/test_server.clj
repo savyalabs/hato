@@ -150,6 +150,12 @@
       (= uri "/gzip") (compressed-response "gzip" {:gzipped true})
       (= uri "/deflate") (compressed-response "deflate" {:deflated true})
       (= uri "/multipart") (multipart-response request)
+      (= uri "/echo")
+      (json-response {:uri uri
+                      :query-string (:query-string request)
+                      :headers (:headers request)
+                      :content-length (:content-length request)
+                      :body (some-> (:body request) slurp)})
       (= uri "/slow") (do (Thread/sleep 1500) (json-response {:slow true}))
       (= uri "/large-json") (json-response (take 1000 (repeatedly (constantly {:a 1}))))
       (re-matches #"/transit/(json|msgpack)" uri) (transit-response (second (re-matches #"/transit/(json|msgpack)" uri)))
