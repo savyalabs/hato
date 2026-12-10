@@ -116,6 +116,22 @@
       head
       options)))
 
+(deftest test-empty-query-string
+  ;; hato hands the JDK a URI that keeps the empty query. The JDK HttpClient
+  ;; itself omits an empty query from the request line it puts on the wire
+  ;; (verified with a raw socket: "GET /foobar HTTP/1.1"), so this cannot be
+  ;; observed on the server and is documented in the README instead.
+  (testing "hato preserves an empty query string up to the JDK request"
+    (is (= "" (:query-string (hato.middleware/parse-url "http://example.com/foobar?"))))
+    (is (= "http://example.com/foobar?"
+           (str (.uri (ring-request->HttpRequest
+                       {:scheme :http :server-name "example.com" :uri "/foobar" :query-string ""}))))))
+  (testing "no query string stays absent"
+    (is (nil? (:query-string (hato.middleware/parse-url "http://example.com/foobar"))))
+    (is (= "http://example.com/foobar"
+           (str (.uri (ring-request->HttpRequest
+                       {:scheme :http :server-name "example.com" :uri "/foobar"})))))))
+
 (deftest test-multipart-response
   (testing "basic post request returns response map"
     (let [uuid (.toString (UUID/randomUUID))
