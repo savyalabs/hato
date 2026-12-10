@@ -51,10 +51,10 @@
       (let [p (promise)
             ws @(websocket "ws://localhost:1234" {:on-message (fn [_ msg _]
                                                                 (deliver p (str msg)))})]
-        (send! ws "Hello" {:last? false})
-        (send! ws " " {:last? false})
-        (send! ws "World" {:last? false})
-        (send! ws "!")
+        @(send! ws "Hello" {:last? false})
+        @(send! ws " " {:last? false})
+        @(send! ws "World" {:last? false})
+        @(send! ws "!")
         (is (= "Hello World!" (deref p 5000 ::timeout)))))))
 
 (deftest test-binary-messages
@@ -84,10 +84,10 @@
       (let [p (promise)
             ws @(websocket "ws://localhost:1234" {:on-message (fn [_ msg _]
                                                                 (deliver p (String. (byte-buffer->byte-array msg) "UTF-8")))})]
-        (send! ws (ByteBuffer/wrap (.getBytes "Hello" "UTF-8")) {:last? false})
-        (send! ws (ByteBuffer/wrap (.getBytes " " "UTF-8")) {:last? false})
-        (send! ws (ByteBuffer/wrap (.getBytes "World" "UTF-8")) {:last? false})
-        (send! ws (ByteBuffer/wrap (.getBytes "!" "UTF-8")))
+        @(send! ws (ByteBuffer/wrap (.getBytes "Hello" "UTF-8")) {:last? false})
+        @(send! ws (ByteBuffer/wrap (.getBytes " " "UTF-8")) {:last? false})
+        @(send! ws (ByteBuffer/wrap (.getBytes "World" "UTF-8")) {:last? false})
+        @(send! ws (ByteBuffer/wrap (.getBytes "!" "UTF-8")))
         (is (= "Hello World!" (deref p 5000 ::timeout)))))))
 
 (deftest test-ping-pong
