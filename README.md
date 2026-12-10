@@ -255,6 +255,8 @@ returned can be used to indicate when processing has completed.
 
 Cancelling the returned future cancels the underlying request. After a cancel, `raise` is always called (with a
 `CancellationException`) and `respond` is not.
+Deref of the cancelled future then yields what `raise` returns, as for any other
+failure, instead of throwing `CancellationException`.
 
 ```clojure
 ; A standard synchronous request
