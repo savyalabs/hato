@@ -228,6 +228,8 @@ request and returns a response. Convenience wrappers are provided for the http v
 
 `expect-continue` Requests the server to acknowledge the request before sending the body. This is disabled by default.
 
+`retry-handler` Opt-in retries, see [Retries](#retries). A function `(fn [ex attempt req])` or `:auto`.
+
 `timeout` Timeout to receiving a response, in milliseconds (default: unlimited).
 
 `version` Sets preferred HTTP protocol version per request.
@@ -435,6 +437,51 @@ To pin versions strictly, pass an `SSLParameters` as `:ssl-parameters`, or set t
         {:http-client {:ssl-parameters (doto (SSLParameters.)
                                          (.setProtocols (into-array String ["TLSv1.3"])))}})
 ```
+
+### Retries
+
+No request is retried by default. Pass `:retry-handler` to retry failed requests. It is a function
+`(fn [ex attempt req])` called when a request fails with an exception, which retries the request when it returns a
+truthy value:
+
+- `ex` is the exception: the `IOException` family (for example `ConnectException`, a connection reset, or an
+  `HttpTimeoutException`), or, for an HTTP error status while `:throw-exceptions` is on (the default), the `ex-info`
+  hato throws, so `(:status (ex-data ex))` is available.
+- `attempt` is the number of the attempt that just failed, starting at 1.
+- `req` is the request map.
+
+```clojure
+; Retry GETs on IOExceptions, at most 3 attempts in total
+(hc/get "http://moo.com" {:retry-handler (fn [ex attempt req]
+                                           (and (instance? java.io.IOException ex) (< attempt 3)))})
+
+; Retry on 503
+(hc/get "http://moo.com" {:retry-handler (fn [ex attempt _]
+                                           (and (= 503 (:status (ex-data ex))) (< attempt 3)))})
+```
+
+`:retry-handler :auto` retries idempotent methods (GET, HEAD, OPTIONS, PUT, DELETE, TRACE) on an `IOException`, up to 3
+attempts in total, with no delay. POST and PATCH are not retried by `:auto`.
+
+Requests with a one-shot `InputStream` body are never retried, since the stream cannot be replayed, and the handler is not
+called for them. Use a string, byte array, file, or `BodyPublisher` body if you need retries.
+
+Works for both sync and `:async?` requests. For async requests nothing blocks while waiting to retry, and `respond` or
+`raise` is called exactly once with the final outcome. The handler runs on the thread that completed the failed attempt.
+
+The handler may sleep, which gives a delay between attempts. For sync requests this blocks the calling thread, so a backoff is simple:
+
+```clojure
+(defn backoff-handler [max-attempts]
+  (fn [ex attempt _]
+    (when (and (instance? java.io.IOException ex) (< attempt max-attempts))
+      (Thread/sleep (long (* 100 (Math/pow 2 (dec attempt)))))  ; 100ms, 200ms, 400ms ...
+      true)))
+
+(hc/get "http://moo.com" {:retry-handler (backoff-handler 4)})
+```
+
+For async requests a sleeping handler blocks the HTTP client's executor thread, so prefer a handler that does not sleep.
 
 ### Redirects
 
