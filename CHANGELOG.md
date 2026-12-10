@@ -1,6 +1,17 @@
 # Change Log
 All notable changes to this project will be documented in this file. This change log follows the conventions of [keepachangelog.com](http://keepachangelog.com/).
 
+## [1.2.0] - 2026-12-09
+
+### Added
+- `:protocol` option for `:ssl-context` maps, passed to `SSLContext/getInstance` (gnarroway/hato#66). Strict version pinning is documented via `:ssl-parameters`.
+- Opt-in `:retry-handler` request option, a `(fn [ex attempt req])` or `:auto`, for sync and async requests (gnarroway/hato#21).
+- JSON encoding and decoding fall back to jsonista, then clojure.data.json, when cheshire is not on the classpath (gnarroway/hato#52).
+
+### Docs
+- Document that hato does not parse XML: `:as :xml`, like any unknown `:as` value, returns the body as a string (gnarroway/hato#75).
+- Document timeouts and recommended production values (gnarroway/hato#18).
+
 ## [1.1.0] - 2026-12-09
 
 ### Added
