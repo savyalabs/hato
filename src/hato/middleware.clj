@@ -26,15 +26,29 @@
 
 (set! *warn-on-reflection* true)
 
-;; Cheshire is an optional dependency, so we check for it at compile time.
+;; JSON libraries are optional dependencies, so we check for them at load time.
+;; cheshire is preferred; jsonista and clojure.data.json are used when it is absent.
 
-
-(def json-enabled?
+(defn- try-require [ns-sym]
   (try
-    (require
-     'cheshire.core)
+    (require ns-sym)
     true
     (catch Throwable _ false)))
+
+(def json-lib
+  "The JSON library in use: :cheshire, :jsonista, :data-json, or nil when none is on the classpath."
+  (cond
+    (try-require 'cheshire.core) :cheshire
+    (try-require 'jsonista.core) :jsonista
+    (try-require 'clojure.data.json) :data-json
+    :else nil))
+
+(def json-enabled?
+  "True when a supported JSON library is on the classpath."
+  (some? json-lib))
+
+(def json-not-loaded-message
+  "No JSON library found. Add one of cheshire, jsonista or clojure.data.json to the classpath.")
 
 ;; Transit is an optional dependency, so check at compile time.
 (def transit-enabled?
@@ -70,17 +84,73 @@
     (write (writer output type (:encode opts)) out)
     (.toByteArray output)))
 
+(defn- skip-blank
+  "Returns a PushbackReader over `r` positioned at the first non-whitespace
+  character, or nil when `r` holds nothing but whitespace."
+  [^java.io.Reader r]
+  (let [pr (java.io.PushbackReader. r 64)]
+    (loop []
+      (let [c (.read pr)]
+        (cond
+          (neg? c) nil
+          (Character/isWhitespace c) (recur)
+          :else (do (.unread pr c) pr))))))
+
+(def ^:private jsonista-mappers
+  (delay
+   (let [object-mapper (requiring-resolve 'jsonista.core/object-mapper)]
+     {true  (object-mapper {:decode-key-fn true})
+      false (object-mapper {})})))
+
+(defn jsonista-encode
+  "Encodes `obj` with jsonista. `opts` may be a Jackson ObjectMapper."
+  [obj opts]
+  (let [write (requiring-resolve 'jsonista.core/write-value-as-string)]
+    (if (instance? com.fasterxml.jackson.databind.ObjectMapper opts)
+      (write obj opts)
+      (write obj))))
+
+(defn jsonista-decode
+  "Strictly decodes the JSON in reader `r` with jsonista, with keyword keys when
+  `keyword?` is true. Empty input decodes to nil, like cheshire."
+  [^java.io.Reader r keyword?]
+  (when-let [pr (skip-blank r)]
+    ((requiring-resolve 'jsonista.core/read-value) pr (get @jsonista-mappers (boolean keyword?)))))
+
+(defn data-json-encode
+  "Encodes `obj` with clojure.data.json. `opts` is a map of its write options."
+  [obj opts]
+  (apply (requiring-resolve 'clojure.data.json/write-str) obj (mapcat identity opts)))
+
+(defn data-json-decode
+  "Strictly decodes the JSON in reader `r` with clojure.data.json, with keyword keys when
+  `keyword?` is true. Empty input decodes to nil, like cheshire."
+  [^java.io.Reader r keyword?]
+  (when-let [pr (skip-blank r)]
+    ((requiring-resolve 'clojure.data.json/read) pr :key-fn (if keyword? keyword identity))))
+
+(defn- json-lib-missing
+  [data]
+  (ex-info json-not-loaded-message (merge {:type :cheshire-not-loaded} data)))
+
 (defn ^:dynamic json-encode
-  "Resolve and apply cheshire's json encoding dynamically."
+  "Encodes JSON with the first of cheshire, jsonista or clojure.data.json found on the classpath."
   [& args]
-  {:pre [json-enabled?]}
-  (apply (ns-resolve (symbol "cheshire.core") (symbol "encode")) args))
+  (case json-lib
+    :cheshire (apply (ns-resolve (symbol "cheshire.core") (symbol "encode")) args)
+    :jsonista (apply jsonista-encode args)
+    :data-json (apply data-json-encode args)
+    (throw (json-lib-missing {}))))
 
 (defn ^:dynamic json-decode-stream-strict
-  "Resolve and apply cheshire's json decoding dynamically (with lazy parsing disabled)."
+  "Decodes JSON (with lazy parsing disabled) with the first of cheshire, jsonista or
+  clojure.data.json found on the classpath."
   [& args]
-  {:pre [json-enabled?]}
-  (apply (ns-resolve (symbol "cheshire.core") (symbol "parse-stream-strict")) args))
+  (case json-lib
+    :cheshire (apply (ns-resolve (symbol "cheshire.core") (symbol "parse-stream-strict")) args)
+    :jsonista (apply jsonista-decode args)
+    :data-json (apply data-json-decode args)
+    (throw (json-lib-missing {}))))
 
 ;;;
 
@@ -543,7 +613,7 @@
   [{:keys [form-params json-opts]}]
   (when-not json-enabled?
     (throw (ex-info (str "Can't encode form params as \"application/json\". "
-                         "Cheshire dependency not loaded.")
+                         json-not-loaded-message)
                     {:type        :cheshire-not-loaded
                      :form-params form-params
                      :json-opts   json-opts})))
