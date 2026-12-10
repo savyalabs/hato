@@ -138,9 +138,9 @@
     (if (>= jdk 26)
       (testing "maps :http-3 to HTTP_3 on JDK 26+"
         (is (= "HTTP_3" (.name (.version (build-http-client {:version :http-3})))))
-        (is (= "HTTP_3" (.name (.version (ring-request->HttpRequest
-                                          {:scheme :http :server-name "example.com" :uri "/" :version :http-3})
-                                         ))))
+        (is (= "HTTP_3" (.name ^HttpClient$Version
+                                 (.get (.version (ring-request->HttpRequest
+                                                  {:scheme :http :server-name "example.com" :uri "/" :version :http-3}))))))
         (is (thrown? Exception (build-http-client {:version :http-9}))))
       (testing "throws a clear ex-info for :http-3 before JDK 26"
         (doseq [f [#(build-http-client {:version :http-3})
