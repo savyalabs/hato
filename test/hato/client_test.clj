@@ -172,6 +172,41 @@
           (is (zero? @responded) "respond is not called")
           (is (= 1 @raised-count) "raise is called exactly once"))))))
 
+(deftest test-safe-exceptions
+  (let [url (str/replace (server/http-url "/status/400") "http://" "http://uname:s3cret@")
+        opts {:headers {"Authorization" "Bearer abc" "Cookie" "sid=1" "Proxy-Authorization" "x"
+                        "X-Other" "keep"}
+              :basic-auth {:user "u" :pass "p"}
+              :oauth-token "tok"}
+        ex-req (fn [opts*]
+                 (try (get url opts*)
+                      (catch clojure.lang.ExceptionInfo e (:request (ex-data e)))))
+        ex-req-async (fn [opts*]
+                       (try @(get url (assoc opts* :async? true))
+                            (catch Exception e (:request (ex-data (or (ex-cause e) e))))))
+        sensitive? (fn [r]
+                     (let [lower (into {} (map (fn [[k v]] [(str/lower-case k) v]) (:headers r)))]
+                       (or (contains? lower "authorization") (contains? lower "proxy-authorization")
+                           (contains? lower "cookie") (contains? r :basic-auth) (contains? r :oauth-token)
+                           (contains? r :user-info) (contains? r :http-request)
+                           (str/includes? (str (:url r)) "s3cret"))))]
+    (testing "default behavior is unchanged"
+      (let [r (ex-req opts)]
+        (is (sensitive? r))
+        (is (some? (:http-request r)))))
+    (testing "safe-exceptions? redacts credentials"
+      (doseq [f [ex-req ex-req-async]
+              :let [r (f (assoc opts :safe-exceptions? true))]]
+        (is (some? r))
+        (is (not (sensitive? r)))
+        (is (= "keep" (get-in r [:headers "X-Other"])))
+        (is (= :get (:request-method r)))))
+    (testing "response data is unchanged"
+      (try (get url (assoc opts :safe-exceptions? true))
+           (catch clojure.lang.ExceptionInfo e
+             (is (= 400 (:status (ex-data e))))
+             (is (not (str/includes? (str (:uri (ex-data e))) "s3cret"))))))))
+
 (deftest test-exceptions
   (testing "throws on exceptional status"
     (is (thrown? Exception (get (server/http-url "/status/500")))))

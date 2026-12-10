@@ -214,6 +214,9 @@ request and returns a response. Convenience wrappers are provided for the http v
 `throw-exceptions` By default, the client will throw exceptions for exceptional response statuses. Set this to
   `false` to return the response without throwing.
 
+`safe-exceptions?` Boolean, defaults to false. When true, the `ex-info` thrown for exceptional statuses carries a
+  redacted request. See [Exceptions and secrets](#exceptions-and-secrets).
+
 `async?` Boolean, defaults to false. See below section on async requests.
 
 `http-client` An `HttpClient` created by `build-http-client` or other means. For single-use clients, it also
@@ -440,6 +443,23 @@ the `:body` of the request with an `InputStream` of the supplied parts.
                      {:name "jsonParam" :content (io/file ".test-data") :content-type "application/json" :file-name "data.json"}]})
 ```
 
+
+### Exceptions and secrets
+
+By default, the `ex-info` thrown for an exceptional status contains the full response, including `:request`, which
+holds the headers you sent (such as `authorization` and `cookie`), `:basic-auth`, `:oauth-token`, credentials in the
+url, and the raw `HttpRequest`. If you log or report exceptions, those secrets can leak.
+
+Set `:safe-exceptions? true` on a request to redact them. The request in the exception data then has the
+`authorization`, `proxy-authorization` and `cookie` headers (matched case-insensitively), `:basic-auth`,
+`:oauth-token`, `:user-info`, user-info in `:url` and the raw `:http-request` removed. The response status, headers and
+body are unchanged. This also applies to the exception passed to the `raise` callback of async requests.
+
+```clojure
+(hc/get "https://example.com/private" {:oauth-token "secret" :safe-exceptions? true})
+```
+
+The option is per request only. Pass it in each request or through your own wrapper function.
 
 ### Custom middleware
 
