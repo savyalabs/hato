@@ -128,6 +128,8 @@ This can be done with `build-http-client`:
 `version` Sets preferred HTTP protocol version.
   - `:http-1.1` prefer HTTP/1.1
   - `:http-2` (default) tries to upgrade to HTTP/2, falling back to HTTP/1.1
+  - `:http-3` prefers HTTP/3 (requires JDK 26 or later, otherwise an `ex-info` is thrown). The JDK client may still fall
+    back to HTTP/2 or HTTP/1.1 according to its own rules, for example when the server does not support HTTP/3.
 
 ### Making requests
 
@@ -232,6 +234,8 @@ request and returns a response. Convenience wrappers are provided for the http v
 
   - `:http-1.1` prefer HTTP/1.1
   - `:http-2` (default) tries to upgrade to HTTP/2, falling back to HTTP/1.1
+  - `:http-3` prefers HTTP/3 (requires JDK 26 or later, otherwise an `ex-info` is thrown). The JDK client may still fall
+    back to HTTP/2 or HTTP/1.1 according to its own rules, for example when the server does not support HTTP/3.
 
 
 ## Usage examples

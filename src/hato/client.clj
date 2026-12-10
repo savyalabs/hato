@@ -137,7 +137,14 @@
   [v]
   (if (instance? HttpClient$Version v)
     v
-    (-> v name str/upper-case (str/replace #"[-\.]" "_") HttpClient$Version/valueOf)))
+    (let [enum-name (-> v name str/upper-case (str/replace #"[-\.]" "_"))]
+      (try
+        (HttpClient$Version/valueOf enum-name)
+        (catch IllegalArgumentException e
+          ;; HTTP_3 only exists on JDK 26+, so it is resolved by name, never statically.
+          (if (= "HTTP_3" enum-name)
+            (throw (ex-info "HTTP/3 requires JDK 26 or later" {:version v :jdk (str (Runtime/version))} e))
+            (throw e)))))))
 
 (defn- Version->kw
   "Turns string value of an HttpClient$Version into a keyword.
@@ -227,7 +234,7 @@
   `proxy` a java.net.ProxySelector or :no-proxy
   `ssl-context` an javax.net.ssl.SSLContext
   `ssl-parameters a javax.net.ssl.SSLParameters
-  `version` :http-1.1 :http-2"
+  `version` :http-1.1 :http-2 :http-3 (JDK 26 or later)"
   [{:keys [authenticator
            cookie-handler
            cookie-policy
@@ -269,7 +276,7 @@
   -- Options specific to HttpRequest
   `expect-continue` boolean (default false)
   `timeout` in milliseconds
-  `version` :http-1.1 :http-2"
+  `version` :http-1.1 :http-2 :http-3 (JDK 26 or later)"
   [{:keys [scheme
            server-name
            uri
