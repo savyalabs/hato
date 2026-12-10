@@ -731,6 +731,16 @@
     ([req respond raise]
      (client (nest-params-request req) respond raise))))
 
+(defn- multipart-content-type
+  "Returns the content type for a multipart body. Keeps the subtype of a
+  user supplied multipart/* type and always carries hato's boundary."
+  [headers b]
+  (let [user-type (some (fn [[k v]] (when (= "content-type" (str/lower-case (name k))) v)) headers)
+        subtype (some->> (when (string? user-type) user-type)
+                         (re-find #"(?i)^\s*multipart/([^\s;]+)")
+                         second)]
+    (str "multipart/" (or subtype "form-data") "; boundary=" b)))
+
 (defn multipart-request
   "Adds appropriate body and header if making a multipart request."
   [{:keys [multipart] :as req}]
@@ -747,7 +757,12 @@
                    (HttpRequest$BodyPublishers/fromPublisher
                     (HttpRequest$BodyPublishers/ofInputStream (reify Supplier (get [_] input-stream)))
                     content-length)))
-          (update :headers assoc "content-type" (str "multipart/form-data; boundary=" b))))
+          (update :headers
+                  (fn [headers]
+                    (-> (into (empty headers)
+                              (remove (fn [[k _]] (= "content-type" (str/lower-case (name k)))))
+                              headers)
+                        (assoc "content-type" (multipart-content-type headers b)))))))
     req))
 
 (defn wrap-multipart

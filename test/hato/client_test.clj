@@ -150,6 +150,24 @@
         (finally
           (.delete file))))))
 
+(deftest test-multipart-content-type-header
+  (let [parts [{:name "title" :content "My Awesome Picture"}
+               {:name "eggplant" :content "Eggplants"}]]
+    (testing "a user content-type header keeps the boundary parseable"
+      (doseq [h [{"Content-Type" "multipart/form-data"}
+                 {"content-type" "multipart/form-data"}
+                 {"CONTENT-TYPE" "multipart/form-data; boundary=wrong"}]]
+        (let [r (post (server/http-url "/multipart") {:as :json :headers h :multipart parts})]
+          (is (= {:eggplant "Eggplants" :title "My Awesome Picture"} (-> r :body :form))
+              (str "server parses the body with header " h)))))
+    (testing "only one content-type header is sent, with the boundary"
+      (let [r (post (server/http-url "/echo") {:as :json :headers {"Content-Type" "multipart/form-data"} :multipart parts})
+            ct (get-in r [:body :headers :content-type])]
+        (is (re-matches #"multipart/form-data; boundary=hatoBoundary\w+" ct))))
+    (testing "keeps a custom multipart subtype"
+      (let [r (post (server/http-url "/echo") {:as :json :headers {"Content-Type" "multipart/mixed"} :multipart parts})]
+        (is (str/starts-with? (get-in r [:body :headers :content-type]) "multipart/mixed; boundary=hatoBoundary"))))))
+
 (deftest test-basic-response-async
   (testing "basic request returns something"
     (let [r @(request {:url (server/http-url "/get") :async? true})]
