@@ -502,6 +502,25 @@ The handler may sleep, which gives a delay between attempts. For sync requests t
 
 For async requests a sleeping handler blocks the HTTP client's executor thread, so prefer a handler that does not sleep.
 
+### Timeouts
+
+hato sets no timeouts by default: connecting and waiting for a response can both block indefinitely. Set them
+explicitly for production use:
+
+- `:connect-timeout` (client option, milliseconds) limits establishing the connection.
+- `:timeout` (request option, milliseconds) limits the time until the response headers are received. It does not bound
+  reading a streamed response body.
+
+```clojure
+(def client (hc/build-http-client {:connect-timeout 2000}))
+
+(hc/get "https://httpbin.org/get" {:http-client client :timeout 5000})
+```
+
+A reasonable starting point is a connect timeout of 1 to 5 seconds and a request timeout of 5 to 30 seconds, tuned to
+the slowest response you expect from the service. When a timeout expires the JDK throws an `HttpConnectTimeoutException` or
+`HttpTimeoutException` (both `IOException`s), which a [`:retry-handler`](#retries) can retry.
+
 ### Redirects
 
 By default, hato does not follow redirects. To change this behaviour, use the `redirect-policy` option.
