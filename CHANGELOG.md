@@ -1,6 +1,14 @@
 # Change Log
 All notable changes to this project will be documented in this file. This change log follows the conventions of [keepachangelog.com](http://keepachangelog.com/).
 
+## [1.1.0] - Unreleased
+
+### Changed
+- Make client tests hermetic with local HTTP, HTTPS, and HTTP/2 fixtures.
+- Make deps.edn the source of truth for builds and publishing.
+- Replace the CI workflow with a Clojure and JDK test matrix.
+- Document the maintained fork coordinates and correct `:throw-exceptions`.
+
 ## [1.0.0]
 
 ### Changed

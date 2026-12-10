@@ -1,8 +1,14 @@
 # hato
 
-[![Clojars Project](https://img.shields.io/clojars/v/hato.svg)](https://clojars.org/hato)
+[![Clojars Project](https://img.shields.io/clojars/v/net.clojars.savya/hato.svg)](https://clojars.org/net.clojars.savya/hato) [![cljdoc badge](https://cljdoc.org/badge/net.clojars.savya/hato)](https://cljdoc.org/d/net.clojars.savya/hato) [![test](https://github.com/savyalabs/hato/actions/workflows/test.yml/badge.svg)](https://github.com/savyalabs/hato/actions/workflows/test.yml)
 
 An HTTP client for Clojure, wrapping JDK 11's [HttpClient](https://openjdk.java.net/groups/net/httpclient/intro.html).
+
+## Stack
+
+<a href="https://clojure.org"><img src="https://img.shields.io/badge/Clojure-5881D8?style=flat&logo=clojure&logoColor=fff" alt="Clojure" /></a>
+<a href="https://openjdk.org"><img src="https://img.shields.io/badge/OpenJDK-000000?style=flat&logo=openjdk&logoColor=white" alt="OpenJDK" /></a>
+<a href="https://github.com/lambdaisland/kaocha"><img src="https://img.shields.io/badge/Kaocha-5881D8?style=flat&logo=clojure&logoColor=fff" alt="Kaocha" /></a>
 
 It supports both HTTP/1.1 and HTTP/2, with synchronous and asynchronous execution modes as well as websockets.
 
@@ -19,10 +25,19 @@ Please try it out and raise any issues you may find.
 
 hato requires JDK 11 and above. If you are running an older version of Java, please look at [clj-http](https://github.com/dakrone/clj-http).
 
-For Leiningen, add this to your project.clj
+This is a maintained fork of `gnarroway/hato`. Namespaces are unchanged
+(`hato.client`), so migration is a coordinate swap.
+
+For deps.edn, add:
 
 ```clojure
-[hato "1.0.0"]
+net.clojars.savya/hato {:mvn/version "1.1.0"}
+```
+
+For Leiningen, add this to your project.clj:
+
+```clojure
+[net.clojars.savya/hato "1.1.0"]
 ```
 
 ## Quickstart
@@ -196,7 +211,7 @@ request and returns a response. Convenience wrappers are provided for the http v
 `decompress-body?` By default, sets request header to accept "gzip, deflate" encoding, and decompresses the response.
   Set to `false` to turn off this behaviour.
 
-`throw-exceptions?` By default, the client will throw exceptions for exceptional response statuses. Set this to
+`throw-exceptions` By default, the client will throw exceptions for exceptional response statuses. Set this to
   `false` to return the response without throwing.
 
 `async?` Boolean, defaults to false. See below section on async requests.
@@ -553,3 +568,5 @@ In Leiningen, this can be done using `:jvm-opts` in `project.clj`.
 ## License
 
 Released under the MIT License: http://www.opensource.org/licenses/mit-license.php
+
+Maintenance fork (2026) by Savyasachi, original: https://github.com/gnarroway/hato
