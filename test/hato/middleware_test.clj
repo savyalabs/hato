@@ -1,11 +1,12 @@
 (ns hato.middleware-test
   (:require [clojure.test :refer :all]
+            [clojure.java.io :as io]
             [clojure.string :as str]
             [cognitect.transit :as transit]
             [hato.middleware :refer :all])
   (:import (java.util.zip
             GZIPOutputStream)
-           (java.io ByteArrayInputStream ByteArrayOutputStream InputStream)))
+           (java.io ByteArrayInputStream ByteArrayOutputStream)))
 
 (deftest test-wrap-request-timing
   (let [r ((wrap-request-timing (fn [x] (Thread/sleep 1) x)) {})]
@@ -132,14 +133,13 @@
   [bs]
   (with-open [out (ByteArrayOutputStream.)
               gzip (GZIPOutputStream. out)]
-    (do
-      (.write ^GZIPOutputStream gzip #^bytes bs)
-      (.finish gzip)
-      (.toByteArray out))))
+    (.write ^GZIPOutputStream gzip #^bytes bs)
+    (.finish gzip)
+    (.toByteArray out)))
 
 (defn- string->stream
   [s]
-  (clojure.java.io/input-stream (.getBytes ^String s)))
+  (io/input-stream (.getBytes ^String s)))
 
 (deftest test-wrap-decompression
   (testing "with no decompress-body option"

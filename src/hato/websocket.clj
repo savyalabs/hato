@@ -115,6 +115,7 @@
   (-send! [data last? ws]))
 
 (extend-protocol Sendable
+  #_{:clj-kondo/ignore [:syntax :unresolved-protocol-method]}
   (Class/forName "[B")
   (-send! [data last? ^WebSocket ws]
     (.sendBinary ws (ByteBuffer/wrap data) last?))
