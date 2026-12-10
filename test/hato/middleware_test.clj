@@ -443,3 +443,10 @@
               (ex-message e))))
       (is (= "{\"a\": 1}" (-> ((wrap-output-coercion (constantly {:status 200 :body (string->stream "{\"a\": 1}")})) {:as :json}) :body))
           "decoding without a library still returns the raw string, as before"))))
+
+(deftest test-as-xml
+  (testing "hato does not parse XML: :as :xml, like any unknown :as, returns the body string"
+    (are [as] (= "<a/>" (-> ((wrap-output-coercion (constantly {:status 200 :body (string->stream "<a/>")})) {:as as}) :body))
+      :xml
+      :string
+      :not-a-real-format)))
