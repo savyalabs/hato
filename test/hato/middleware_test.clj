@@ -401,3 +401,45 @@
   (testing "with empty body"
     (let [in (ByteArrayInputStream. (.getBytes ""))]
       (is (nil? (parse-transit in :json))))))
+
+(defn- reader-of [^String s] (java.io.StringReader. s))
+
+(deftest test-json-library-fallbacks
+  (testing "cheshire is preferred when it is present"
+    (is (= :cheshire json-lib))
+    (is (true? json-enabled?)))
+
+  (doseq [[lib encode decode] [[:jsonista jsonista-encode jsonista-decode]
+                               [:data-json data-json-encode data-json-decode]]]
+    (testing (str lib " adapter")
+      (is (= {:a [1 2]} (decode (reader-of "{\"a\": [1, 2]}") true)) "keyword keys")
+      (is (= {"a" [1 2]} (decode (reader-of "{\"a\": [1, 2]}") false)) "string keys")
+      (is (nil? (decode (reader-of "") true)) "empty body decodes to nil like cheshire")
+      (is (nil? (decode (reader-of "  \n") true)))
+      (is (thrown? Exception (decode (reader-of "{\"a\": ") true)) "strict: malformed input throws")
+      (is (= {"a" [1 2] "b" "c"} (-> (encode {:a [1 2] :b "c"} nil) (reader-of) (decode false))) "round trips"))
+
+    (testing (str lib " through the dynamic entry points")
+      (with-redefs [json-lib lib]
+        (is (= "{\"moo\":\"cow boy!\"}" (json-encode {:moo "cow boy!"} nil)))
+        (is (= {:a 1} (json-decode-stream-strict (reader-of "{\"a\": 1}") true)))
+        (is (= {:body           "{\"moo\":\"cow boy!\"}"
+                :content-type   "application/json"
+                :request-method :post}
+               ((wrap-form-params identity) {:form-params {:moo "cow boy!"} :request-method :post :content-type :json})))
+        (are [expected as] (= expected (-> ((wrap-output-coercion (constantly {:status 200 :body (string->stream "{\"a\": 1}")})) {:as as}) :body))
+          {:a 1} :json
+          {"a" 1} :json-string-keys))))
+
+  (testing "with no supported library"
+    (with-redefs [json-lib nil
+                  json-enabled? false]
+      (doseq [f [#(json-encode {:a 1} nil)
+                 #(json-decode-stream-strict (reader-of "{}") true)
+                 #((wrap-form-params identity) {:form-params {:a 1} :request-method :post :content-type :json})]]
+        (let [e (try (f) nil (catch Exception e e))]
+          (is (instance? clojure.lang.ExceptionInfo e))
+          (is (every? #(str/includes? (ex-message e) %) ["cheshire" "jsonista" "clojure.data.json"])
+              (ex-message e))))
+      (is (= "{\"a\": 1}" (-> ((wrap-output-coercion (constantly {:status 200 :body (string->stream "{\"a\": 1}")})) {:as :json}) :body))
+          "decoding without a library still returns the raw string, as before"))))

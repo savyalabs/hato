@@ -173,8 +173,8 @@ request and returns a response. Convenience wrappers are provided for the http v
     This is very useful for (newline-delimited) server-sent-events (i.e. `text/event-stream` content-type).
   - Coerce response body with certain format: `:json`, `:json-string-keys`,
   `:clojure`, `:transit+json`, `:transit+msgpack`. JSON and transit
-  coercion require optional dependencies [cheshire](https://github.com/dakrone/cheshire) (5.9.0 or later) and
-  [com.cognitect/transit-clj](https://github.com/cognitect/transit-clj) to be installed, respectively.
+  coercion require optional dependencies: a JSON library (see [JSON libraries](#json-libraries)) and
+  [com.cognitect/transit-clj](https://github.com/cognitect/transit-clj), respectively.
 
 `coerce` Determine which status codes to coerce response bodies. `:unexceptional` (default), `:always`, `:exceptional`.
   This presently only has an effect for json coercions.
@@ -184,7 +184,7 @@ request and returns a response. Convenience wrappers are provided for the http v
   JDK `HttpClient` omits an empty query from the request line it sends, so the server receives `/foobar`.
 
 `form-params` A map of options that will be sent as the body, depending on the `content-type` option. For example,
-  set `:content-type :json` to coerce the form-params to a json string (requires [cheshire](https://github.com/dakrone/cheshire)).
+  set `:content-type :json` to coerce the form-params to a json string (requires a [JSON library](#json-libraries)).
   See usage examples for details.
 
 `multi-param-style` Decides how to represent array values when converting `query-params` into a query string. Accepts:
@@ -370,7 +370,7 @@ You can control whether you like hato to return an `InputStream` (using `:as :st
 (hc/get "http://moo.com" {:as :transit+msgpack})
 
 ; Coerces JSON strings into clojure data structure
-; Requires optional dependency cheshire
+; Requires an optional JSON library, see JSON libraries
 (hc/get "http://moo.com" {:as :json})
 (hc/get "http://moo.com" {:as :json-string-keys})
 
@@ -385,6 +385,23 @@ By default, hato only coerces JSON responses for unexceptional statuses. Control
 :exceptional ; only coerce for exceptional status codes
 :always ; coerce for any status code
 ```
+
+### JSON libraries
+
+JSON encoding (`:form-params` with `:content-type :json`) and decoding (`:as :json` and friends) use an optional
+library, none of which is a dependency of hato. The first one found on the classpath is used, in this order:
+
+1. [cheshire](https://github.com/dakrone/cheshire) (5.9.0 or later)
+2. [jsonista](https://github.com/metosin/jsonista)
+3. [clojure.data.json](https://github.com/clojure/data.json)
+
+Behavior with cheshire is unchanged. With jsonista or data.json, keys are keywords when hato asks for them, decoding is
+strict (not lazy), and an empty body decodes to `nil`. `:json-opts` is passed to cheshire as its options map, to
+data.json as its `write-str` options, and may be a Jackson `ObjectMapper` for jsonista. If none of them is present,
+encoding throws an `ex-info` naming all three, and `:as :json` leaves the body as a string.
+
+Only `:as :json` style coercion and `:form-params` use this fallback: `:as :auto` still requires cheshire to decode JSON.
+You can still rebind `hato.middleware/json-encode` and `hato.middleware/json-decode-stream-strict` to use any other library.
 
 ### Certificate authentication
 
