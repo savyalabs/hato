@@ -168,6 +168,27 @@
       (let [r (post (server/http-url "/echo") {:as :json :headers {"Content-Type" "multipart/mixed"} :multipart parts})]
         (is (str/starts-with? (get-in r [:body :headers :content-type]) "multipart/mixed; boundary=hatoBoundary"))))))
 
+(deftest test-multipart-length
+  (let [file (java.io.File/createTempFile "hato-" ".test-data")
+        _ (spit file "file data")
+        echo (fn [parts]
+               (:headers (:body (post (server/http-url "/echo") {:as :json :multipart parts}))))]
+    (try
+      (testing "known-length parts are sent with a content-length"
+        (let [h (echo [{:name "s" :content "text"}
+                       {:name "b" :content (.getBytes "bytes" "UTF-8")}
+                       {:name "f" :content file}
+                       {:name "p" :content (.toPath file)}])]
+          (is (pos? (Long/parseLong (:content-length h))))
+          (is (nil? (:transfer-encoding h)))))
+      (testing "an unknown-length part is streamed chunked"
+        (let [h (echo [{:name "s" :content "text"}
+                       {:name "i" :content (java.io.ByteArrayInputStream. (.getBytes "stream" "UTF-8"))}])]
+          (is (nil? (:content-length h)))
+          (is (= "chunked" (:transfer-encoding h)))))
+      (finally
+        (.delete file)))))
+
 (deftest test-basic-response-async
   (testing "basic request returns something"
     (let [r @(request {:url (server/http-url "/get") :async? true})]
