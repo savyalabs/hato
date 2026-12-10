@@ -16,7 +16,8 @@
    (javax.net.ssl KeyManagerFactory TrustManagerFactory SSLContext X509TrustManager TrustManager)
    (java.security KeyStore SecureRandom)
    (java.time Duration)
-   (java.util.function Function Supplier)
+   (java.util.concurrent CompletableFuture)
+   (java.util.function BiConsumer Function Supplier)
    (java.io File InputStream)
    (clojure.lang ExceptionInfo)
    (java.security.cert X509Certificate)))
@@ -309,22 +310,35 @@
           :http-client http-client
           :response    resp}))
 
-      (-> (.sendAsync http-client http-request bh)
-          (.thenApply
-           (reify Function
-             (apply [_ resp]
-               (respond
-                (response-map
-                 {:request     req
-                  :http-client http-client
-                  :response    resp})))))
-          (.exceptionally
-           (reify Function
-             (apply [_ e]
-               (let [cause (.getCause ^Exception e)]
-                 (if (instance? ExceptionInfo cause)
-                   (raise cause)
-                   (raise e))))))))))
+      (let [root (.sendAsync http-client http-request bh)
+            chained (-> root
+                        (.thenApply
+                         (reify Function
+                           (apply [_ resp]
+                             (respond
+                              (response-map
+                               {:request     req
+                                :http-client http-client
+                                :response    resp})))))
+                        (.exceptionally
+                         (reify Function
+                           (apply [_ e]
+                             (let [cause (.getCause ^Exception e)]
+                               (if (instance? ExceptionInfo cause)
+                                 (raise cause)
+                                 (raise e)))))))
+            ;; Cancelling a derived stage completes it before the handlers run, so
+            ;; the returned future forwards cancel to the root request instead.
+            result (proxy [CompletableFuture] []
+                     (cancel [interrupt?]
+                       (.cancel root interrupt?)))]
+        (.whenComplete ^CompletableFuture chained
+                       (reify BiConsumer
+                         (accept [_ v e]
+                           (if e
+                             (.completeExceptionally ^CompletableFuture result e)
+                             (.complete ^CompletableFuture result v)))))
+        result))))
 
 (defn request
   [req & [respond raise]]
