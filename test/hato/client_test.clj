@@ -11,7 +11,7 @@
            (java.net ProxySelector CookieHandler CookieManager)
            (java.net.http HttpClient$Redirect HttpClient$Version HttpClient)
            (java.time Duration)
-           (javax.net.ssl SSLContext)
+           (javax.net.ssl SSLContext SSLParameters)
            (java.util UUID)))
 
 (use-fixtures :once server/with-server)
@@ -76,6 +76,17 @@
                                                                                      :keystore-pass    "borisman"
                                                                                      :trust-store      (io/resource "keystore.p12")
                                                                                      :trust-store-pass "borisman"}})))))
+
+  (testing "ssl-context protocol"
+    (is (= "TLS" (.getProtocol ^SSLContext (->SSLContext {}))) "TLS by default")
+    (are [protocol] (= protocol (.getProtocol ^SSLContext (->SSLContext {:protocol protocol})))
+      "TLSv1.2"
+      "TLSv1.3")
+    (is (thrown? java.security.NoSuchAlgorithmException (->SSLContext {:protocol "NotAProtocol"}))))
+
+  (testing "ssl-parameters"
+    (let [params (doto (SSLParameters.) (.setProtocols (into-array String ["TLSv1.2"])))]
+      (is (= ["TLSv1.2"] (vec (.getProtocols (.sslParameters (build-http-client {:ssl-parameters params}))))))))
 
   (testing "version"
     (is (= HttpClient$Version/HTTP_2 (.version (build-http-client {}))) "HTTP_2 by default")
@@ -448,3 +459,20 @@
              (select-keys (:headers response) ["foo" "content-type"])))
       (is (= {:a "single" :b ["1" "2"] :c "1,2" :d "123"}
              (:body response))))))
+
+(deftest test-tls-protocol
+  (testing "HTTPS requests with an explicit TLS protocol"
+    (doseq [protocol ["TLSv1.2" "TLSv1.3"]]
+      (let [r (get (server/https-url "/get")
+                   {:as :string
+                    :http-client {:ssl-context (assoc (server/ssl-context-options) :protocol protocol)}})]
+        (is (= 200 (:status r)) protocol))))
+
+  (testing "ssl-parameters pins the negotiated protocol"
+    (let [params (doto (SSLParameters.) (.setProtocols (into-array String ["TLSv1.2"])))
+          r (get (server/https-url "/get")
+                 {:as :string
+                  :http-client {:ssl-context (server/ssl-context-options)
+                                :ssl-parameters params}})]
+      (is (= 200 (:status r)))
+      (is (= "TLSv1.2" (-> ^HttpClient (:http-client r) .sslParameters .getProtocols first))))))

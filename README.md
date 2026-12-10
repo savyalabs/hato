@@ -120,10 +120,10 @@ This can be done with `build-http-client`:
 
 `ssl-context` Sets the SSLContext. If not specified, uses the default `(SSLContext/getDefault)`. Accepts:
 
-  - a map of `:keystore` `:keystore-pass` `:trust-store` `:trust-store-pass`, `:insecure?`. See client authentication examples for more details.
+  - a map of `:keystore` `:keystore-pass` `:trust-store` `:trust-store-pass`, `:insecure?`, `:protocol`. See client authentication examples for more details.
   - an [`javax.net.ssl.SSLContext`](https://docs.oracle.com/en/java/javase/11/docs/api/java.base/javax/net/ssl/SSLContext.html)
 
-`ssl-parameters` a `javax.net.ssl.SSLParameters`
+`ssl-parameters` a `javax.net.ssl.SSLParameters`, for example to restrict the TLS versions that may be negotiated. See [TLS protocol versions](#tls-protocol-versions).
 
 `version` Sets preferred HTTP protocol version.
   - `:http-1.1` prefer HTTP/1.1
@@ -413,6 +413,27 @@ that the path should be on the filesystem rather than in the jar resources):
 -Djavax.net.ssl.trustStore=cacerts.p12
 -Djavax.net.ssl.trustStoreType=pkcs12
 -Djavax.net.ssl.trustStorePassword=another-password
+```
+
+### TLS protocol versions
+
+An `:ssl-context` map accepts an optional `:protocol`, passed to `SSLContext/getInstance` (default `"TLS"`):
+
+```clojure
+(hc/get "https://secure-url.com" {:http-client {:ssl-context {:protocol "TLSv1.3"}}})
+```
+
+Note that `SSLContext/getInstance` with a protocol name does not by itself forbid other protocol versions:
+`"TLSv1.3"` selects that context implementation, but the JDK may still negotiate the versions it enables by default.
+To pin versions strictly, pass an `SSLParameters` as `:ssl-parameters`, or set the JVM property
+`-Djdk.tls.client.protocols=TLSv1.3`:
+
+```clojure
+(import '(javax.net.ssl SSLParameters))
+
+(hc/get "https://secure-url.com"
+        {:http-client {:ssl-parameters (doto (SSLParameters.)
+                                         (.setProtocols (into-array String ["TLSv1.3"])))}})
 ```
 
 ### Redirects

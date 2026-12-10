@@ -103,14 +103,17 @@
   `trust-store-pass` is the password for the trust store
   `trust-store-type` is the type of trust store to create [note: not the type of the file] (default: pkcs12)
   `insecure?` if true, an insecure trust manager accepting all server certificates will be configured.
+  `protocol` the protocol name passed to `SSLContext/getInstance` (default: TLS). This selects the context
+  implementation and does not by itself forbid other protocol versions; use `ssl-parameters` on the client
+  or the `jdk.tls.client.protocols` system property to restrict the versions that may be negotiated.
 
   If either `keystore` or `trust-store` are not provided, the respective default will be used, which can be overridden
   by java options `-Djavax.net.ssl.keyStore` and `-Djavax.net.ssl.trustStore`, respectively."
   [v]
   (if (instance? SSLContext v)
     v
-    (let [{:keys [keystore keystore-type keystore-pass trust-store trust-store-type trust-store-pass insecure?]
-           :or   {keystore-type "pkcs12" trust-store-type "pkcs12"}} v
+    (let [{:keys [keystore keystore-type keystore-pass trust-store trust-store-type trust-store-pass insecure? protocol]
+           :or   {keystore-type "pkcs12" trust-store-type "pkcs12" protocol "TLS"}} v
 
           key-managers (when-let [ks (load-keystore keystore keystore-type keystore-pass)]
                          (.getKeyManagers (doto (KeyManagerFactory/getInstance (KeyManagerFactory/getDefaultAlgorithm))
@@ -122,7 +125,7 @@
                              (.getTrustManagers (doto (TrustManagerFactory/getInstance (TrustManagerFactory/getDefaultAlgorithm))
                                                   (.init ts)))))]
 
-      (doto (SSLContext/getInstance "TLS")
+      (doto (SSLContext/getInstance ^String protocol)
         (.init key-managers
                trust-managers
                (SecureRandom.))))))
