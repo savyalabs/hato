@@ -97,7 +97,7 @@
 (defn- multipart-response
   [request]
   (let [params (walk/keywordize-keys (:multipart-params request))]
-    (json-response {:files {:file (-> params :file :tempfile slurp)}
+    (json-response {:files {:file (some-> params :file :tempfile slurp)}
                     :form (select-keys params [:Content/type :eggplant :title])})))
 
 (defn- transit-response
