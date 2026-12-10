@@ -288,6 +288,25 @@
       "gzip" [:gzip]
       "gzip, deflate" ["gzip" "deflate"])))
 
+(deftest test-lenient-content-type-parsing
+  (let [coerce (fn [ct] ((wrap-output-coercion (constantly {:status 200 :headers {"content-type" ct} :body (string->stream "{\"a\":1}")}))
+                         {:as :json}))]
+    (testing "malformed params never throw and the body is still coerced"
+      (are [ct] (= {:a 1} (:body (coerce ct)))
+        "application/json; charset: utf8"
+        "application/json; charset"
+        "application/json; ;"
+        "application/json;="
+        "application/json; =x; charset=UTF-8"))
+    (testing "valid params and media type are kept"
+      (let [r (coerce "application/json; charset=UTF-8; foo: bar")]
+        (is (= :application/json (:content-type r)))
+        (is (= {:charset "UTF-8"} (:content-type-params r)))))
+    (testing "media type is kept when all params are malformed"
+      (let [r (coerce "application/json; charset: utf8")]
+        (is (= :application/json (:content-type r)))
+        (is (= {} (:content-type-params r)))))))
+
 (deftest test-wrap-content-type
   (testing "when no content-type option"
     (let [r ((wrap-content-type identity) {})]
