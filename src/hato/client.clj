@@ -64,7 +64,7 @@
   [v]
   (cond
     (instance? ProxySelector v) v
-    (= :no-proxy v) (HttpClient$Builder/NO_PROXY)
+    (= :no-proxy v) HttpClient$Builder/NO_PROXY
     :else (ProxySelector/getDefault)))
 
 (defn- ->Redirect
@@ -162,9 +162,9 @@
    :request     (assoc request :http-request (.request response))})
 
 (def cookie-policies
-  {:none            (CookiePolicy/ACCEPT_NONE)
-   :all             (CookiePolicy/ACCEPT_ALL)
-   :original-server (CookiePolicy/ACCEPT_ORIGINAL_SERVER)})
+  {:none            CookiePolicy/ACCEPT_NONE
+   :all             CookiePolicy/ACCEPT_ALL
+   :original-server CookiePolicy/ACCEPT_ORIGINAL_SERVER})
 
 (defn- cookie-manager
   "Creates a CookieManager.

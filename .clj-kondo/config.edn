@@ -1,0 +1,20 @@
+;; Style-only warnings on long-standing upstream code are configured away here
+;; instead of rewriting it; real findings are fixed in the source.
+{:linters
+ {;; Tests deliberately `:refer :all` clojure.test and the namespaces they cover.
+  :refer-all {:exclude [clojure.test hato.client hato.conversion hato.middleware
+                        hato.multipart hato.websocket]}
+
+  ;; `(defn ^Type name ...)` is valid and unambiguous; moving the hint onto the
+  ;; arg vector is cosmetic and several fns here are multi-arity.
+  :non-arg-vec-return-type-hint {:level :off}
+
+  ;; Only referenced from a `(comment ...)` REPL example in hato.conversion.
+  :unresolved-namespace {:exclude [ring.util.io]}
+
+  ;; http-kit's `with-channel` binds its second argument.
+  :unresolved-symbol {:exclude [(org.httpkit.server/with-channel [ch])]}
+
+  ;; Tests exclude clojure.core/get to use hato's `get`; the exclusion is how
+  ;; upstream names the var, and the unused-excluded-var note is info only.
+  :unused-excluded-var {:level :off}}}

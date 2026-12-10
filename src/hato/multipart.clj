@@ -140,6 +140,7 @@
 ;; See https://clojure.atlassian.net/browse/CLJ-1381 for why these are defined separately
 
 (extend-protocol MultipartParam
+  #_{:clj-kondo/ignore [:syntax :unresolved-protocol-method]}
   (Class/forName "[B")
   (input-stream [^bytes content _opts]
     (io/input-stream content))

@@ -2,8 +2,7 @@
   (:require [clojure.test :refer :all]
             [hato.conversion :refer :all]
             hato.middleware)
-  (:import java.io.ByteArrayInputStream
-           org.msgpack.MessagePack))
+  (:import java.io.ByteArrayInputStream))
 
 (deftest test-decode-transit
   (testing "with simple transit+json body"
