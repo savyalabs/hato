@@ -3,6 +3,17 @@ All notable changes to this project will be documented in this file. This change
 
 ## [1.1.0] - Unreleased
 
+### Added
+- `:safe-exceptions?` request option to redact credentials from the request in thrown `ex-info` (gnarroway/hato#81).
+- `:http-3` version option, available on JDK 26 and later; older JDKs get a clear `ex-info`.
+
+### Fixed
+- Cancelling the future returned by an async request now cancels the underlying request and always calls `raise` (gnarroway/hato#77).
+- A user supplied `multipart/*` `Content-Type` header now keeps hato's multipart boundary (gnarroway/hato#79).
+- Malformed response `Content-Type` parameters no longer throw during body coercion (gnarroway/hato#42).
+- An empty query string is preserved by hato; the JDK `HttpClient` drops it from the request line, which is now documented (gnarroway/hato#80).
+- Multipart requests with only known-size parts are sent with a `Content-Length`, covered by tests (gnarroway/hato#55).
+
 ### Changed
 - Make client tests hermetic with local HTTP, HTTPS, and HTTP/2 fixtures.
 - Make deps.edn the source of truth for builds and publishing.
