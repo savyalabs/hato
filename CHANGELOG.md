@@ -1,7 +1,7 @@
 # Change Log
 All notable changes to this project will be documented in this file. This change log follows the conventions of [keepachangelog.com](http://keepachangelog.com/).
 
-## [1.1.0] - Unreleased
+## [1.1.0] - 2026-12-09
 
 ### Added
 - `:safe-exceptions?` request option to redact credentials from the request in thrown `ex-info` (gnarroway/hato#81).
@@ -12,7 +12,7 @@ All notable changes to this project will be documented in this file. This change
 - A user supplied `multipart/*` `Content-Type` header now keeps hato's multipart boundary (gnarroway/hato#79).
 - Malformed response `Content-Type` parameters no longer throw during body coercion (gnarroway/hato#42).
 - An empty query string is preserved by hato; the JDK `HttpClient` drops it from the request line, which is now documented (gnarroway/hato#80).
-- Multipart requests with only known-size parts are sent with a `Content-Length`, covered by tests (gnarroway/hato#55).
+- Multipart requests whose parts all have a known size already carry a `Content-Length`; tests now pin this and the chunked fallback (gnarroway/hato#55).
 
 ### Changed
 - Make client tests hermetic with local HTTP, HTTPS, and HTTP/2 fixtures.
