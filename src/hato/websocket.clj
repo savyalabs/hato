@@ -6,6 +6,8 @@
            (java.nio ByteBuffer)
            (java.util.function Function)))
 
+(set! *warn-on-reflection* true)
+
 (defn request->WebSocketListener
   "Constructs a new WebSocket listener to receive events for a given WebSocket connection.
 

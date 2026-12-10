@@ -21,6 +21,8 @@
    (clojure.lang ExceptionInfo)
    (java.security.cert X509Certificate)))
 
+(set! *warn-on-reflection* true)
+
 (defn- ->Authenticator
   [v]
   (if (instance? Authenticator v)

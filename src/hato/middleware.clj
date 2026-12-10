@@ -24,6 +24,8 @@
    (java.util.zip
     GZIPInputStream InflaterInputStream ZipException Inflater)))
 
+(set! *warn-on-reflection* true)
+
 ;; Cheshire is an optional dependency, so we check for it at compile time.
 
 
