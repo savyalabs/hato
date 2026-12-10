@@ -253,6 +253,9 @@ Alternatively, callbacks can be used by passing in `respond` and `raise` functio
 the [CompletableFuture](https://docs.oracle.com/javase/8/docs/api/java/util/concurrent/CompletableFuture.html)
 returned can be used to indicate when processing has completed.
 
+Cancelling the returned future cancels the underlying request. After a cancel, `raise` is always called (with a
+`CancellationException`) and `respond` is not.
+
 ```clojure
 ; A standard synchronous request
 (hc/get "https://httpbin.org/get")
@@ -438,6 +441,11 @@ it will return a response with the redirect status code (30x) and empty body.
 To send a multipart request, `:multipart` may be supplied as a sequence of maps as described in
 [request options](#request-options). This will add the appropriate Content-Type header as well as replace
 the `:body` of the request with an `InputStream` of the supplied parts.
+
+If you also set a `Content-Type` header (matched case-insensitively), hato keeps its `multipart/*` subtype (e.g.
+`multipart/mixed`) and always sets its own `boundary`, so the server can parse the body. When every part has a known
+size (string, byte array, `File`, `Path`) the request is sent with a `Content-Length`; a part of unknown size such as an
+`InputStream` makes the body stream with chunked transfer encoding.
 
 ```clojure
 (hc/post "http://moo.com"
