@@ -132,6 +132,22 @@
            (str (.uri (ring-request->HttpRequest
                        {:scheme :http :server-name "example.com" :uri "/foobar"})))))))
 
+(deftest test-http3-version
+  (let [jdk (.feature (Runtime/version))]
+    (if (>= jdk 26)
+      (testing "maps :http-3 to HTTP_3 on JDK 26+"
+        (is (= "HTTP_3" (.name (.version (build-http-client {:version :http-3})))))
+        (is (= "HTTP_3" (.name (.version (ring-request->HttpRequest
+                                          {:scheme :http :server-name "example.com" :uri "/" :version :http-3})
+                                         ))))
+        (is (thrown? Exception (build-http-client {:version :http-9}))))
+      (testing "throws a clear ex-info for :http-3 before JDK 26"
+        (doseq [f [#(build-http-client {:version :http-3})
+                   #(ring-request->HttpRequest {:scheme :http :server-name "example.com" :uri "/" :version :http-3})]]
+          (is (= "HTTP/3 requires JDK 26 or later"
+                 (try (f) nil (catch clojure.lang.ExceptionInfo e (ex-message e))))))
+        (is (thrown? IllegalArgumentException (build-http-client {:version :http-9})))))))
+
 (deftest test-multipart-response
   (testing "basic post request returns response map"
     (let [uuid (.toString (UUID/randomUUID))
