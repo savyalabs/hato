@@ -77,7 +77,7 @@
 (defn- cookie-map
   [request]
   (into {}
-        (for [cookie (str/split (or (get-in request [:headers "cookie"]) "") #";\\s*")
+        (for [cookie (str/split (or (get-in request [:headers "cookie"]) "") #";\s*")
               :when (str/includes? cookie "=")]
           (let [[k v] (str/split cookie #"=" 2)]
             [(keyword k) v]))))
@@ -114,15 +114,18 @@
 (defn- app
   [request]
   (let [uri (:uri request)]
+    (when (= uri "/get") (Thread/sleep 5))
     (cond
       (= uri "/get")
+      ;; hato reports :request-time in whole milliseconds and a test asserts it
+      ;; is positive, which a loopback round trip can miss without a short delay.
       (json-response {:args (codec/form-decode (or (:query-string request) ""))
                       :headers (:headers request)
                       :url (str (name (:scheme request)) "://" (:server-name request)
                                 ":" (:server-port request) uri
                                 (when-let [query (:query-string request)] (str "?" query)))})
 
-      (re-matches #"/status/\\d+" uri)
+      (re-matches #"/status/\d+" uri)
       {:status (Integer/parseInt (subs uri (count "/status/"))) :headers {} :body ""}
 
       (re-matches #"/basic-auth/[^/]+/[^/]+" uri)
@@ -134,7 +137,7 @@
            :body ""}))
 
       (= uri "/redirect-to") (redirect (get (codec/form-decode (:query-string request)) "url"))
-      (re-matches #"/redirect/\\d+" uri) (redirect-chain request (Integer/parseInt (subs uri (count "/redirect/"))))
+      (re-matches #"/redirect/\d+" uri) (redirect-chain request (Integer/parseInt (subs uri (count "/redirect/"))))
 
       (re-matches #"/cookies/set/[^/]+/[^/]+" uri)
       (let [[_ key value] (re-matches #"/cookies/set/([^/]+)/([^/]+)" uri)]
@@ -166,9 +169,8 @@
 (def ^:private handler (multipart/wrap-multipart-params app))
 
 (defn- start-http-server []
-  (let [{:keys [server local-port]}
-        (http-kit/run-server handler {:port 0 :legacy-return-value? false})]
-    {:server server :port local-port}))
+  (let [server (http-kit/run-server handler {:port 0 :legacy-return-value? false})]
+    {:server server :port (http-kit/server-port server)}))
 
 (defn- servlet-context []
   (doto (ServletContextHandler. ServletContextHandler/NO_SESSIONS)
@@ -190,7 +192,8 @@
     {:server server :port (.getLocalPort connector)}))
 
 (defn- generate-keystore []
-  (let [path (Files/createTempFile "hato-test-" ".p12" (make-array java.nio.file.attribute.FileAttribute 0))
+  (let [dir (Files/createTempDirectory "hato-test-" (make-array java.nio.file.attribute.FileAttribute 0))
+        path (.resolve dir "keystore.p12")
         command ["keytool" "-genkeypair" "-noprompt"
                  "-alias" "localhost"
                  "-keystore" (str path)
@@ -201,8 +204,10 @@
                  "-ext" "SAN=dns:localhost,ip:127.0.0.1"
                  "-keyalg" "RSA"
                  "-validity" "2"]]
-    (when-not (zero? (.waitFor (ProcessBuilder. ^java.util.List command)))
-      (throw (ex-info "Could not generate the test TLS certificate" {:command command})))
+    (let [process (.start (doto (ProcessBuilder. ^java.util.List command) (.inheritIO)))]
+      (when-not (zero? (.waitFor process))
+        (Files/deleteIfExists dir)
+        (throw (ex-info "Could not generate the test TLS certificate" {:command command}))))
     (.toFile path)))
 
 (defn- start-https-server [^File keystore]
@@ -243,4 +248,5 @@
         (.stop h2c-server)
         (.stop https-server)
         (Files/deleteIfExists (.toPath keystore))
+        (Files/deleteIfExists (.toPath (.getParentFile keystore)))
         (reset! servers nil)))))
