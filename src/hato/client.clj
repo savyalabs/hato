@@ -16,9 +16,9 @@
    (javax.net.ssl KeyManagerFactory TrustManagerFactory SSLContext X509TrustManager TrustManager)
    (java.security KeyStore SecureRandom)
    (java.time Duration)
-   (java.util.concurrent CompletableFuture)
+   (java.util.concurrent CompletableFuture CompletionException ExecutionException CancellationException)
    (java.util.function BiConsumer Function Supplier)
-   (java.io File InputStream)
+   (java.io File InputStream IOException)
    (clojure.lang ExceptionInfo)
    (java.security.cert X509Certificate)))
 
@@ -307,6 +307,15 @@
                       (->BodyPublisher req))
              .build)))
 
+(defn- unwrap-async-exception
+  "Unwraps CompletionException and ExecutionException to the root cause, such as an IOException."
+  [^Throwable ex]
+  (if (or (instance? CompletionException ex) (instance? ExecutionException ex))
+    (if-let [cause (.getCause ex)]
+      (recur cause)
+      ex)
+    ex))
+
 (defn request*
   [{:keys [http-client async?]
     :as   req} & [respond raise]]
@@ -350,12 +359,107 @@
                              (.complete ^CompletableFuture result v)))))
         result))))
 
+(def ^:private idempotent-methods #{:get :head :options :put :delete :trace})
+
+(def ^:private max-auto-attempts 3)
+
+(defn- auto-retry-handler
+  "The `:auto` retry handler: retries idempotent methods on an IOException,
+  up to `max-auto-attempts` attempts in total."
+  [ex attempt req]
+  (and (instance? IOException ex)
+       (< attempt max-auto-attempts)
+       (contains? idempotent-methods (:request-method req :get))))
+
+(defn- ->retry-handler
+  [v]
+  (cond
+    (= :auto v) auto-retry-handler
+    (ifn? v) v
+    :else (throw (ex-info "`:retry-handler` must be a function or :auto" {:retry-handler v}))))
+
+(defn- retryable-request?
+  "One-shot streams cannot be replayed, so such requests are never retried."
+  [{:keys [body]}]
+  (not (instance? InputStream body)))
+
+(defn- retry-sync
+  [wrapped req handler]
+  (loop [attempt 1]
+    (let [outcome (try
+                    {:resp (wrapped req)}
+                    (catch InterruptedException e (throw e))
+                    (catch Exception e {:ex e}))]
+      (if-let [ex (:ex outcome)]
+        (if (and (retryable-request? req) (handler ex attempt req))
+          (recur (inc attempt))
+          (throw ex))
+        (:resp outcome)))))
+
+(defn- retry-async
+  "Runs `wrapped` asynchronously, retrying through `handler`. Nothing blocks:
+  every retry is chained from the completion of the previous attempt.
+  `respond` or `raise` is called exactly once, with the final outcome."
+  [wrapped req handler respond raise]
+  (let [current (atom nil)
+        cancelled? (atom false)
+        ^CompletableFuture result (proxy [CompletableFuture] []
+                                    (cancel [interrupt?]
+                                      (reset! cancelled? true)
+                                      (when-let [^CompletableFuture f @current]
+                                        (.cancel f interrupt?))
+                                      (let [^CompletableFuture me this]
+                                        (.completeExceptionally me (CancellationException.)))))
+        finish-ok (fn [resp]
+                    (try
+                      (.complete result (respond resp))
+                      (catch Throwable t
+                        (.completeExceptionally result t))))
+        finish-err (fn [e]
+                     (try
+                       (.complete result (raise e))
+                       (catch Throwable t
+                         (.completeExceptionally result t))))]
+    (letfn [(attempt-request [attempt]
+              (try
+                (reset! current
+                        (wrapped req
+                                 finish-ok
+                                 (fn [e] (on-error attempt e))))
+                (catch Throwable t
+                  (finish-err t))))
+            (on-error [attempt e]
+              (let [cause (unwrap-async-exception e)
+                    retry? (try
+                             (and (not @cancelled?)
+                                  (retryable-request? req)
+                                  (handler cause attempt req))
+                             (catch Throwable t
+                               (finish-err t)
+                               ::handler-failed))]
+                (cond
+                  (= ::handler-failed retry?) nil
+                  retry? (attempt-request (inc attempt))
+                  :else (finish-err e))))]
+      (attempt-request 1))
+    result))
+
 (defn request
   [req & [respond raise]]
   (let [middleware (or (:middleware req) middleware/default-middleware)
-        wrapped (middleware/wrap-request request* middleware)]
-    (if (:async? req)
+        wrapped (middleware/wrap-request request* middleware)
+        retry-handler (some-> (:retry-handler req) ->retry-handler)]
+    (cond
+      (and (:async? req) retry-handler)
+      (retry-async wrapped req retry-handler (or respond identity) (or raise #(throw %)))
+
+      (:async? req)
       (wrapped req (or respond identity) (or raise #(throw %)))
+
+      retry-handler
+      (retry-sync wrapped req retry-handler)
+
+      :else
       (wrapped req))))
 
 (defn- configure-and-execute

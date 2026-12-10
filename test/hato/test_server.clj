@@ -21,6 +21,7 @@
 
 (def ^:private password "changeit")
 (def ^:private servers (atom nil))
+(def ^:private flaky-hits (atom {}))
 
 (defn http-url
   "Returns an HTTP URL for a path served by the fixture."
@@ -111,6 +112,11 @@
      :headers {"content-type" (str "application/transit+" type)}
      :body (.toByteArray out)}))
 
+(defn- hit!
+  "Counts a hit for a flaky endpoint key and returns the new count."
+  [k]
+  (get (swap! flaky-hits update k (fnil inc 0)) k))
+
 (defn- app
   [request]
   (let [uri (:uri request)]
@@ -156,6 +162,26 @@
                       :headers (:headers request)
                       :content-length (:content-length request)
                       :body (some-> (:body request) slurp)})
+      ;; /flaky/<key>/<n> drops the connection without a response for the first n
+      ;; hits of <key>, then answers 200 with the hit count.
+      (re-matches #"/flaky/[^/]+/\d+" uri)
+      (let [[_ k n] (re-matches #"/flaky/([^/]+)/(\d+)" uri)
+            hits (hit! k)]
+        (if (<= hits (Integer/parseInt n))
+          (http-kit/as-channel request {:on-open (fn [ch] (http-kit/close ch))})
+          (json-response {:attempts hits})))
+
+      ;; /flaky-status/<key>/<n> answers 503 for the first n hits of <key>, then 200.
+      (re-matches #"/flaky-status/[^/]+/\d+" uri)
+      (let [[_ k n] (re-matches #"/flaky-status/([^/]+)/(\d+)" uri)
+            hits (hit! k)]
+        (if (<= hits (Integer/parseInt n))
+          {:status 503 :headers {} :body "unavailable"}
+          (json-response {:attempts hits})))
+
+      (re-matches #"/flaky-hits/[^/]+" uri)
+      (json-response {:hits (get @flaky-hits (second (re-matches #"/flaky-hits/([^/]+)" uri)) 0)})
+
       (= uri "/slow") (do (Thread/sleep 1500) (json-response {:slow true}))
       (= uri "/large-json") (json-response (take 1000 (repeatedly (constantly {:a 1}))))
       (re-matches #"/transit/(json|msgpack)" uri) (transit-response (second (re-matches #"/transit/(json|msgpack)" uri)))

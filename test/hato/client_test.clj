@@ -255,6 +255,22 @@
           (is (zero? @responded) "respond is not called")
           (is (= 1 @raised-count) "raise is called exactly once"))))))
 
+(deftest test-async-cancel-with-retry-handler
+  (let [responded (atom 0)
+        raised (promise)
+        raised-count (atom 0)
+        retried (atom 0)
+        f (get (server/http-url "/slow")
+               {:async? true :retry-handler (fn [_ _ _] (swap! retried inc) true)}
+               (fn [r] (swap! responded inc) r)
+               (fn [e] (swap! raised-count inc) (deliver raised e)))]
+    (.cancel ^java.util.concurrent.Future f true)
+    (is (not= ::timeout (deref raised 2000 ::timeout)) "raise is called after cancel")
+    (Thread/sleep 50)
+    (is (zero? @responded))
+    (is (= 1 @raised-count))
+    (is (zero? @retried) "a cancelled request is not retried")))
+
 (deftest test-safe-exceptions
   (let [url (str/replace (server/http-url "/status/400") "http://" "http://uname:s3cret@")
         opts {:headers {"Authorization" "Bearer abc" "Cookie" "sid=1" "Proxy-Authorization" "x"
@@ -476,3 +492,91 @@
                                 :ssl-parameters params}})]
       (is (= 200 (:status r)))
       (is (= "TLSv1.2" (-> ^HttpClient (:http-client r) .sslParameters .getProtocols first))))))
+
+(deftest test-retry-handler
+  (let [url (fn [kind n] (server/http-url (str "/" kind "/" (UUID/randomUUID) "/" n)))
+        io-ex? (fn [ex] (instance? java.io.IOException ex))]
+    (testing "no retries by default"
+      (is (thrown? java.io.IOException (get (url "flaky" 1) {:as :json}))))
+
+    (testing "sync retry succeeds after N failures, attempts start at 1"
+      (let [calls (atom [])
+            r (get (url "flaky" 2) {:as :json
+                                    :retry-handler (fn [ex attempt req]
+                                                     (swap! calls conj [attempt (io-ex? ex) (:request-method req)])
+                                                     (io-ex? ex))})]
+        (is (= 200 (:status r)))
+        (is (= 3 (-> r :body :attempts)))
+        (is (= [[1 true :get] [2 true :get]] @calls))))
+
+    (testing "handler returning false stops and rethrows the original exception"
+      (let [calls (atom 0)]
+        (is (thrown? java.io.IOException
+                     (get (url "flaky" 5) {:retry-handler (fn [_ _ _] (swap! calls inc) false)})))
+        (is (= 1 @calls))))
+
+    (testing "a handler can retry on HTTP error statuses via the thrown ex-info"
+      (let [r (get (url "flaky-status" 2) {:as :json
+                                           :retry-handler (fn [ex _ _] (= 503 (:status (ex-data ex))))})]
+        (is (= 3 (-> r :body :attempts)))))
+
+    (testing ":auto retries idempotent methods up to 3 attempts in total"
+      (is (= 3 (-> (get (url "flaky" 2) {:as :json :retry-handler :auto}) :body :attempts)))
+      (let [k (str (UUID/randomUUID))]
+        (is (thrown? java.io.IOException
+                     (get (server/http-url (str "/flaky/" k "/10")) {:retry-handler :auto})))
+        (is (= 3 (-> (get (server/http-url (str "/flaky-hits/" k)) {:as :json}) :body :hits)))))
+
+    (testing ":auto does not retry POST"
+      (let [k (str (UUID/randomUUID))]
+        (is (thrown? java.io.IOException
+                     (post (server/http-url (str "/flaky/" k "/1")) {:body "x" :retry-handler :auto})))
+        (is (= 1 (-> (get (server/http-url (str "/flaky-hits/" k)) {:as :json}) :body :hits)))))
+
+    (testing "one-shot InputStream bodies are never retried"
+      (let [calls (atom 0)
+            k (str (UUID/randomUUID))]
+        (is (thrown? java.io.IOException
+                     (put (server/http-url (str "/flaky/" k "/1"))
+                          {:body (java.io.ByteArrayInputStream. (.getBytes "x"))
+                           :retry-handler (fn [_ _ _] (swap! calls inc) true)})))
+        (is (= 0 @calls))
+        (is (= 1 (-> (get (server/http-url (str "/flaky-hits/" k)) {:as :json}) :body :hits)))))
+
+    (testing "async retry succeeds after N failures and responds exactly once"
+      (let [responded (atom 0)
+            raised (atom 0)
+            calls (atom [])
+            f (get (url "flaky" 2) {:as :json
+                                    :async? true
+                                    :retry-handler (fn [ex attempt _] (swap! calls conj attempt) (io-ex? ex))}
+                   (fn [r] (swap! responded inc) r)
+                   (fn [_] (swap! raised inc) nil))
+            r (deref f 10000 ::timeout)]
+        (is (= 3 (-> r :body :attempts)))
+        (is (= [1 2] @calls))
+        (is (= 1 @responded))
+        (is (= 0 @raised))))
+
+    (testing "async final failure raises exactly once"
+      (let [responded (atom 0)
+            raised (atom [])
+            f (get (url "flaky" 5) {:async? true
+                                    :retry-handler (fn [_ attempt _] (< attempt 2))}
+                   (fn [r] (swap! responded inc) r)
+                   (fn [e] (swap! raised conj e) :raised))]
+        (is (= :raised (deref f 10000 ::timeout)))
+        (is (= 0 @responded))
+        (is (= 1 (count @raised)))))
+
+    (testing "async :auto does not retry POST and stops at 3 attempts for GET"
+      (let [k (str (UUID/randomUUID))
+            raised (promise)]
+        (post (server/http-url (str "/flaky/" k "/1")) {:body "x" :async? true :retry-handler :auto} identity #(deliver raised %))
+        (is (not= ::timeout (deref raised 10000 ::timeout)))
+        (is (= 1 (-> (get (server/http-url (str "/flaky-hits/" k)) {:as :json}) :body :hits))))
+      (let [k (str (UUID/randomUUID))
+            raised (promise)]
+        (get (server/http-url (str "/flaky/" k "/10")) {:async? true :retry-handler :auto} identity #(deliver raised %))
+        (is (not= ::timeout (deref raised 10000 ::timeout)))
+        (is (= 3 (-> (get (server/http-url (str "/flaky-hits/" k)) {:as :json}) :body :hits)))))))
