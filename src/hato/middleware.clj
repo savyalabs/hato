@@ -143,6 +143,35 @@
 (def unexceptional-status?
   #{200 201 202 203 204 205 206 207 300 301 302 303 304 307})
 
+(def ^:private sensitive-headers
+  #{"authorization" "proxy-authorization" "cookie"})
+
+(defn- strip-user-info
+  [s]
+  (when s
+    (str/replace (str s) #"^([a-zA-Z][a-zA-Z0-9+.\-]*://)[^/?#@]*@" "$1")))
+
+(defn redact-request
+  "Returns the request map with credentials removed: sensitive headers,
+  :basic-auth, :oauth-token, :user-info, user-info in :url and the raw
+  :http-request."
+  [request]
+  (cond-> (-> request
+              (dissoc :basic-auth :oauth-token :user-info :http-request)
+              (update :headers
+                      (fn [headers]
+                        (when headers
+                          (into (empty headers)
+                                (remove (fn [[k _]] (contains? sensitive-headers (str/lower-case (name k)))))
+                                headers)))))
+    (:url request) (update :url strip-user-info)))
+
+(defn- redact-response
+  [resp]
+  (cond-> resp
+    (:request resp) (update :request redact-request)
+    (:uri resp) (update :uri strip-user-info)))
+
 (defn- exceptions-response
   [req {:keys [status] :as resp}]
   (if (unexceptional-status? status)
@@ -152,7 +181,10 @@
       resp
 
       :else
-      (throw (ex-info (str "status: " status) resp)))))
+      (throw (ex-info (str "status: " status)
+                      (if (opt req :safe-exceptions)
+                        (redact-response resp)
+                        resp))))))
 
 (defn wrap-exceptions
   "Middleware that throws response as an ExceptionInfo if the response has
