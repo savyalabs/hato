@@ -70,9 +70,14 @@
                               ;; https://github.com/gnarroway/hato/issues/25
                               ;; explicitly handle case where stream is empty
                               ;; since .available seems to always return 0 on JDK11 (but not 15).
-                              (if (not= java.io.EOFException (class (.getCause e)))
-                                (throw e)
-                                nil)))))]
+                              (let [cause (.getCause e)
+                                    cause-class-name (when cause
+                                                       (.getName ^Class (class cause)))]
+                                (if (or (instance? java.io.EOFException cause)
+                                        (= "org.msgpack.core.MessageInsufficientBufferException"
+                                           cause-class-name))
+                                  nil
+                                  (throw e)))))))]
 
     (defmethod decode :application/transit+json [resp opts]
       (parse-transit :json resp opts))

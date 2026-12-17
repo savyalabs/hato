@@ -1,6 +1,14 @@
 # Change Log
 All notable changes to this project will be documented in this file. This change log follows the conventions of [keepachangelog.com](http://keepachangelog.com/).
 
+## [1.2.1] - 2026-12-16
+
+### Fixed
+- Empty `application/transit+msgpack` responses decode to nil with transit-clj 1.2.x instead of throwing.
+
+### Changed
+- Update test-only dependencies for Jetty 12 and Ring 1.15's Jakarta servlet bridge.
+
 ## [1.2.0] - 2026-12-09
 
 ### Added

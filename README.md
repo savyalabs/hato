@@ -31,13 +31,13 @@ This is a maintained fork of `gnarroway/hato`. Namespaces are unchanged
 For deps.edn, add:
 
 ```clojure
-net.clojars.savya/hato {:mvn/version "1.2.0"}
+net.clojars.savya/hato {:mvn/version "1.2.1"}
 ```
 
 For Leiningen, add this to your project.clj:
 
 ```clojure
-[net.clojars.savya/hato "1.2.0"]
+[net.clojars.savya/hato "1.2.1"]
 ```
 
 ## Quickstart

@@ -6,7 +6,7 @@
             [org.httpkit.server :as http-kit]
             [ring.middleware.multipart-params :as multipart]
             [ring.util.codec :as codec]
-            [ring.util.servlet :as servlet])
+            [ring.util.jakarta.servlet :as servlet])
   (:import (java.io ByteArrayOutputStream File)
            (java.nio.charset StandardCharsets)
            (java.nio.file Files)
@@ -16,7 +16,7 @@
            (org.eclipse.jetty.server ConnectionFactory HttpConfiguration
                                      HttpConnectionFactory Server ServerConnector
                                      SslConnectionFactory SecureRequestCustomizer)
-           (org.eclipse.jetty.servlet ServletContextHandler ServletHolder)
+           (org.eclipse.jetty.ee9.servlet ServletContextHandler ServletHolder)
            (org.eclipse.jetty.util.ssl SslContextFactory$Server)))
 
 (def ^:private password "changeit")

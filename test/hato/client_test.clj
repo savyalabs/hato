@@ -4,13 +4,13 @@
             [clojure.test :refer :all]
             [hato.client :refer :all]
             [clojure.java.io :as io]
-            [promesa.exec :as pexec]
             [hato.middleware :as mw]
             [hato.test-server :as server])
   (:import (java.io InputStream)
            (java.net ProxySelector CookieHandler CookieManager)
            (java.net.http HttpClient$Redirect HttpClient$Version HttpClient)
            (java.time Duration)
+           (java.util.concurrent Executors)
            (javax.net.ssl SSLContext SSLParameters)
            (java.util UUID)))
 
@@ -64,11 +64,14 @@
     (is (.isPresent (.proxy (build-http-client {:proxy (ProxySelector/getDefault)})))))
 
   (testing "executor"
-    (let [executor (pexec/fixed-pool 1)
+    (let [executor (Executors/newFixedThreadPool 1)
           client (build-http-client {:executor executor})
           stored-executor (.orElse (.executor client) nil)]
-      (is (instance? java.util.concurrent.Executor stored-executor) "executor has proper type")
-      (is (= executor stored-executor) "executor set properly")))
+      (try
+        (is (instance? java.util.concurrent.Executor stored-executor) "executor has proper type")
+        (is (= executor stored-executor) "executor set properly")
+        (finally
+          (.shutdown executor)))))
 
   (testing "ssl-context"
     (is (= (SSLContext/getDefault) (.sslContext (build-http-client {}))))
@@ -107,9 +110,13 @@
       (is (= "gzip, deflate" (get-in r [:request :headers "accept-encoding"])))))
 
   (testing "setting executor works"
-    (let [c (build-http-client {:executor (pexec/fixed-pool 1)})
-          r (get (server/http-url "/get") {:http-client c})]
-      (is (= 200 (:status r)))))
+    (let [executor (Executors/newFixedThreadPool 1)]
+      (try
+        (let [c (build-http-client {:executor executor})
+              r (get (server/http-url "/get") {:http-client c})]
+          (is (= 200 (:status r))))
+        (finally
+          (.shutdown executor)))))
 
   (testing "query encoding"
     (let [r (get (server/http-url "/get?foo=bar<bee"))]
