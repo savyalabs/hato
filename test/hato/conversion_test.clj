@@ -18,4 +18,9 @@
   (testing "with empty body"
     (let [r {:body (ByteArrayInputStream. (.getBytes ""))
              :content-type :application/transit+json}]
+      (is (nil? (decode r nil)))))
+
+  (testing "with empty transit+msgpack body"
+    (let [r {:body (ByteArrayInputStream. (.getBytes ""))
+             :content-type :application/transit+msgpack}]
       (is (nil? (decode r nil))))))
